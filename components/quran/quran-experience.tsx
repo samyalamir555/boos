@@ -12,6 +12,8 @@ import QuranActivityChart from '@/components/quran/activity-chart'
 import QuranKhatmaGroups from '@/components/quran/quran-khatma-groups'
 import QuranStudyLibrary from '@/components/quran/quran-study-library'
 import QuranReciterLibrary from '@/components/quran/quran-reciter-library'
+import QuranTopics from '@/components/quran/quran-topics'
+import QuranSciences from '@/components/quran/quran-sciences'
 import { isQuranLocale, quranCopy, quranExtraCopy, quranLocales, type QuranLocale } from '@/lib/quran/i18n'
 import { quranReciters, quranTafsirs } from '@/lib/quran/catalog'
 import { useQuranPlayer, type QuranTrack } from '@/components/quran/quran-player'
@@ -115,26 +117,6 @@ const normalizeSearch = (value: string) => value.normalize('NFKD')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
   .toLowerCase().trim()
 
-const topicReferences = [
-  { title: 'الصبر', surah: 2, ayah: 153 }, { title: 'الشكر', surah: 14, ayah: 7 },
-  { title: 'الرحمة والتوبة', surah: 39, ayah: 53 }, { title: 'الرزق', surah: 51, ayah: 58 },
-  { title: 'الدعاء', surah: 2, ayah: 186 }, { title: 'الجنة', surah: 3, ayah: 133 },
-  { title: 'يوم القيامة', surah: 99, ayah: 1 }, { title: 'الأخلاق', surah: 68, ayah: 4 },
-  { title: 'بر الوالدين', surah: 17, ayah: 23 }, { title: 'الصلاة', surah: 2, ayah: 238 },
-  { title: 'الصيام', surah: 2, ayah: 183 }, { title: 'الحج', surah: 3, ayah: 97 },
-  { title: 'الصدقة', surah: 2, ayah: 261 }, { title: 'العلم', surah: 20, ayah: 114 },
-  { title: 'التفكر', surah: 3, ayah: 190 }, { title: 'التوكل', surah: 3, ayah: 159 },
-  { title: 'العدل', surah: 4, ayah: 135 }, { title: 'الأمانة', surah: 4, ayah: 58 },
-  { title: 'الإيمان', surah: 2, ayah: 285 }, { title: 'التوحيد', surah: 112, ayah: 1 },
-  { title: 'الأنبياء', surah: 21, ayah: 25 },
-]
-
-const quranStudies = [
-  'نزول الوحي', 'جمع القرآن الكريم', 'المكي والمدني', 'أسباب النزول', 'أسماء السور',
-  'الرسم العثماني', 'القراءات والروايات', 'علامات الوقف والابتداء', 'أحكام التجويد',
-  'مخارج الحروف وصفاتها', 'المدود والقلقلة', 'مواضع سجود التلاوة',
-]
-
 export default function QuranExperience({ initialLocale, controlledLocale, initialTheme, initialSurah, initialAyah, isAdmin, embedded = false }: QuranExperienceProps) {
   const router = useRouter()
   const { data: sessionData } = useSession()
@@ -174,6 +156,10 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   const [editingReflectionId, setEditingReflectionId] = useState<string | null>(null)
   const [searchText, setSearchText] = useState('')
   const [reflectionSearch, setReflectionSearch] = useState('')
+  const [guestReflections, setGuestReflections] = useState<QuranAccount['reflections']>([])
+  const [reflectionSurah, setReflectionSurah] = useState(initialSurah)
+  const [reflectionAyah, setReflectionAyah] = useState('1')
+  const [reflectionFilter, setReflectionFilter] = useState('all')
   const scrollTarget = useRef<number | null>(null)
   const searchEdition = locale === 'ar' ? 'quran-uthmani' : localeInfo.translation
   const [selectedAyah, setSelectedAyah] = useState<Ayah | null>(null)
@@ -538,14 +524,19 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
 
   const submitReflection = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const saved = await persist({
-      type: 'reflection',
-      id: editingReflectionId ?? undefined,
-      surahNumber,
-      ayahNumber: selectedAyah?.numberInSurah ?? null,
-      title: reflectionTitle,
-      body: reflectionBody,
-    })
+    const ayahNumber = Number(reflectionAyah)
+    const maxAyah = surahs?.find(item => item.number === reflectionSurah)?.numberOfAyahs
+    if (!Number.isInteger(ayahNumber) || ayahNumber < 1 || !maxAyah || ayahNumber > maxAyah) { notify('اختر رقم آية صحيحًا للسورة.'); return }
+    const saved = user ? await persist({
+      type: 'reflection', id: editingReflectionId ?? undefined,
+      surahNumber: reflectionSurah, ayahNumber,
+      title: reflectionTitle, body: reflectionBody,
+    }) : (() => {
+      const now = new Date().toISOString()
+      const entry = { id: editingReflectionId ?? crypto.randomUUID(), surahNumber: reflectionSurah, ayahNumber, title: reflectionTitle.trim(), body: reflectionBody.trim(), createdAt: guestReflections.find(item => item.id === editingReflectionId)?.createdAt ?? now, updatedAt: now }
+      setGuestReflections(items => [entry, ...items.filter(item => item.id !== entry.id)])
+      return true
+    })()
     if (saved) {
       setEditingReflectionId(null)
       setReflectionTitle('')
@@ -558,7 +549,8 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
     setEditingReflectionId(reflection.id)
     setReflectionTitle(reflection.title)
     setReflectionBody(reflection.body)
-    openReference(reflection.surahNumber, reflection.ayahNumber ?? 1)
+    setReflectionSurah(reflection.surahNumber)
+    setReflectionAyah(String(reflection.ayahNumber ?? 1))
   }
 
   const saveAyahNote = async () => {
@@ -659,18 +651,22 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
           <SectionHeading id="quran-reader-title" icon={<Languages size={20} />} title={copy.reader} description={copy.subtitle} />
           <div className="quran-reader-toolbar">
             <label><span>{copy.index}</span><select value={surahNumber} onChange={event => openSurah(Number(event.target.value))}>{surahs?.map(item => <option value={item.number} key={item.number}>{item.number}. {item.name} — {item.englishName}</option>) ?? <option value={surahNumber}>{currentSurahName}</option>}</select></label>
-            <label><span>{copy.translation}</span><select value={translationLocale} onChange={event => { const next = event.target.value; if (isQuranLocale(next)) { setTranslationLocale(next); setShowTranslation(true) } }}>{quranLocales.filter(item => item.code !== 'ar').map(item => <option value={item.code} key={item.code}>{item.name}</option>)}</select></label>
             <label><span>{copy.reciter}</span><select value={reciter} onChange={event => setReciter(event.target.value)}>{availableReciters.map(item => <option value={item.identifier} key={item.identifier}>{item.name}</option>)}</select></label>
             <label><span>الجزء</span><select value="" onChange={event => { const item = structure?.juzs.find(entry => entry.number === Number(event.target.value)); if (item) openReference(item.start.surah, item.start.ayah) }}><option value="">اختر الجزء</option>{structure?.juzs.map(item => <option value={item.number} key={item.number}>الجزء {localeFormatter(item.number)}</option>)}</select></label>
-            <label><span>الحزب</span><select value="" onChange={event => { const item = structure?.hizbs.find(entry => entry.number === Number(event.target.value)); if (item) openReference(item.start.surah, item.start.ayah) }}><option value="">اختر الحزب</option>{structure?.hizbs.map(item => <option value={item.number} key={item.number}>الحزب {localeFormatter(item.number)}</option>)}</select></label>
-            <label><span>ربع الحزب</span><select value="" onChange={event => { const item = structure?.quarters.find(entry => entry.number === Number(event.target.value)); if (item) openReference(item.start.surah, item.start.ayah) }}><option value="">اختر الربع</option>{structure?.quarters.map(item => <option value={item.number} key={item.number}>الربع {localeFormatter(item.number)}</option>)}</select></label>
             <label><span>الآية</span><select value="" onChange={event => { const ayah = Number(event.target.value); if (ayah) openReference(surahNumber, ayah) }}><option value="">اختر الآية</option>{surah?.ayahs.map(item => <option value={item.numberInSurah} key={item.number}>{localeFormatter(item.numberInSurah)}</option>)}</select></label>
-            <button className={`quran-toggle-button ${showTranslation ? 'is-on' : ''}`} type="button" aria-pressed={showTranslation} onClick={() => setShowTranslation(value => !value)}><Languages size={16} />{copy.showTranslation}</button>
             <button className="quran-toggle-button" type="button" onClick={() => void markCurrentPage()}><Check size={15} />{extraCopy.markPageRead}</button>
             <button className="quran-play-surah" type="button" onClick={() => requestAudio()} disabled={Boolean(audioRequest)}><Play size={15} />{audioRequest ? copy.loading : copy.play}</button>
+            <label className="quran-search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">البحث في السور والآيات</span><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="ابحث عن سورة أو كلمات من آية" /></label>
           </div>
+          {normalizedSearch && <div className="quran-search-results" aria-live="polite">
+            {matchingSurahs.map(item => <button type="button" key={`surah-${item.number}`} onClick={() => { openSurah(item.number); setSearchText('') }}><span className="quran-result-ref">سورة {localeFormatter(item.number)}</span><span>{item.name} · {item.englishName}</span></button>)}
+            {searchError && <p className="quran-error-message">تعذر البحث في الآيات الآن.</p>}
+            {searchResults?.map(result => <button type="button" key={result.number} onClick={() => { openReference(result.surah.number, result.numberInSurah); setSearchText('') }}><span className="quran-result-ref">{result.surah.name} · {localeFormatter(result.numberInSurah)}</span><span>{result.text}</span></button>)}
+            {!matchingSurahs.length && (!searchKey || searchResults?.length === 0) && <p className="quran-empty-state">{copy.noResults}</p>}
+          </div>}
 
           <div className="quran-page-controls" aria-label="التنقل بين صفحات المصحف">
+            <button className={`quran-toggle-button ${showTranslation ? 'is-on' : ''}`} type="button" aria-pressed={showTranslation} onClick={() => setShowTranslation(value => !value)}><Languages size={16} />{copy.showTranslation}</button>
             <button type="button" aria-label="الصفحة السابقة" disabled={!pageMode || pageNumber <= 1} onClick={() => openPage(pageNumber - 1)}><ArrowRight aria-hidden="true" />السابق</button>
             <button type="button" aria-label="الصفحة التالية" disabled={!pageMode || pageNumber >= 604} onClick={() => openPage(pageNumber + 1)}>التالي<ArrowLeft aria-hidden="true" /></button>
             <label><span>رقم الصفحة</span><input type="number" min="1" max="604" value={pageInput} onChange={event => setPageInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229 && Number.isInteger(Number(pageInput)) && Number(pageInput) >= 1 && Number(pageInput) <= 604) openPage(Number(pageInput)) }} /></label>
@@ -691,6 +687,7 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
             <label><span>{copy.reader} · {extraCopy.fontSize}</span><input type="range" min="75" max="200" step="5" value={fontScale} onChange={event => setFontScale(Number(event.target.value))} /></label>
             <label><span>المسافة بين السطور</span><input type="range" min="150" max="260" step="5" value={lineSpacing} onChange={event => setLineSpacing(Number(event.target.value))} /></label>
             <label><span>نوع الخط</span><select value={fontFamily} onChange={event => setFontFamily(event.target.value as 'amiri' | 'naskh')}><option value="amiri">أميري</option><option value="naskh">خط بصيرة</option></select></label>
+            <label><span>{copy.translation}</span><select value={translationLocale} onChange={event => { const next = event.target.value; if (isQuranLocale(next)) { setTranslationLocale(next); setShowTranslation(true) } }}>{quranLocales.filter(item => item.code !== 'ar').map(item => <option value={item.code} key={item.code}>{item.name}</option>)}</select></label>
             <label><span>{copy.tafsir}</span><select value={tafsirEdition} onChange={event => setTafsirEdition(event.target.value)}>{quranTafsirs.map(item => <option key={item.identifier} value={item.identifier}>{item.name} · {item.source}</option>)}</select></label>
             <div className="quran-reminder-control">
               <label className="quran-reminder-toggle"><input type="checkbox" checked={reminderEnabled} onChange={event => setReminderEnabled(event.target.checked)} /><span>تذكير يومي اختياري بموعد الورد</span></label>
@@ -784,23 +781,6 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
         </section>
 
         <section className="quran-tools-grid" aria-label="Quran search and saved library">
-          <article className="quran-tool-card quran-search-card">
-            <SectionHeading icon={<Search size={19} />} title={copy.search} description={copy.search} compact />
-            <div className="quran-search-row">
-              <div className="quran-search-edition" aria-label={`${copy.translation}: ${localeInfo.name}`} lang={locale} dir={direction}><span>{copy.translation}</span><strong>{localeInfo.name}</strong></div>
-              <label className="quran-search-field"><Search size={18} /><span className="sr-only">{copy.search}</span><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder={locale === 'ar' ? 'ابحث باسم السورة أو رقمها أو كلمات من آية' : copy.search} /></label>
-            </div>
-            {normalizedSearch && <div className="quran-search-results" aria-live="polite">
-              {matchingSurahs.map(item => <button type="button" key={`surah-${item.number}`} onClick={() => openSurah(item.number)}><span className="quran-result-ref">{locale === 'ar' ? 'سورة' : 'Surah'} {localeFormatter(item.number)}</span><span>{item.name} · {item.englishName}</span></button>)}
-              {searchError && <p className="quran-error-message">{locale === 'ar' ? 'تعذر البحث في الآيات الآن.' : 'Verse search is unavailable right now.'}</p>}
-              {searchResults?.map(result => {
-                const juz = structure?.juzs.find(item => result.number >= item.absoluteStart && result.number <= item.absoluteEnd)
-                const hizb = structure?.hizbs.find(item => result.number >= item.absoluteStart && result.number <= item.absoluteEnd)
-                return <button type="button" key={result.number} onClick={() => openReference(result.surah.number, result.numberInSurah)}><span className="quran-result-ref">{result.surah.name} · {localeFormatter(result.numberInSurah)}{juz ? ` · الجزء ${localeFormatter(juz.number)}` : ''}{hizb ? ` · الحزب ${localeFormatter(hizb.number)}` : ''}</span><span>{result.text}</span></button>
-              })}
-              {!matchingSurahs.length && (!searchKey || searchResults?.length === 0) && <p className="quran-empty-state">{copy.noResults}</p>}
-            </div>}
-          </article>
           <article className="quran-tool-card quran-bookmark-card">
             <SectionHeading icon={<Bookmark size={19} />} title={copy.bookmark} description={user ? `${account?.bookmarks.length ?? 0} · ${copy.stats}` : copy.signIn} compact />
             {!user ? <a className="quran-secondary-button" href={signInUrl}>{copy.signIn}</a> : account?.bookmarks.length ? <>
@@ -818,40 +798,34 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
           </article>
         </section>
 
-        <section className="quran-learning-card" aria-labelledby="quran-index-title">
-          <SectionHeading id="quran-index-title" icon={<BookOpen size={20} />} title="فهرس السور والأجزاء والأحزاب" description="اختر موضعًا للانتقال إليه في المصحف." compact />
-          <div className="quran-index-lists">
-            <details><summary>السور ({surahs?.length ?? '…'})</summary><div className="quran-topic-grid">{surahs?.map(item => <button type="button" key={item.number} onClick={() => openSurah(item.number)}><span>{item.name}</span><small>{localeFormatter(item.number)}</small></button>)}</div></details>
-            <details><summary>الأجزاء (30)</summary><div className="quran-topic-grid">{structure?.juzs.map(item => <button type="button" key={item.number} onClick={() => openReference(item.start.surah, item.start.ayah)}><span>الجزء {localeFormatter(item.number)}</span><small>{item.start.surahName} · {localeFormatter(item.start.ayah)}</small></button>)}</div></details>
-            <details><summary>الأحزاب (60)</summary><div className="quran-topic-grid">{structure?.hizbs.map(item => <button type="button" key={item.number} onClick={() => openReference(item.start.surah, item.start.ayah)}><span>الحزب {localeFormatter(item.number)}</span><small>{item.start.surahName} · {localeFormatter(item.start.ayah)}</small></button>)}</div></details>
-          </div>
-        </section>
-
-        <section className="quran-learning-grid">
-          <article className="quran-learning-card">
-            <SectionHeading icon={<Sparkles size={20} />} title={copy.topics} description={copy.subtitle} compact />
-            <div className="quran-topic-grid">{topicReferences.map(topic => <button type="button" key={`${topic.surah}-${topic.ayah}`} onClick={() => openReference(topic.surah, topic.ayah)}><span>{topic.title}</span><small>{topic.surah}:{topic.ayah}</small></button>)}</div>
-          </article>
-          <article className="quran-learning-card">
-            <SectionHeading icon={<BookOpen size={20} />} title={copy.sciences} description={copy.subtitle} compact />
-            <div className="quran-science-list">{quranStudies.map((study, index) => <div key={study}><span>{String(index + 1).padStart(2, '0')}</span><strong>{study}</strong></div>)}</div>
-          </article>
-        </section>
-          <QuranStudyLibrary language={locale === 'en' ? 'en' : 'ar'} onOpenReference={openReference} onPlayReference={(surah, ayah) => requestAudio(ayah, surah)} />
+        <QuranTopics onOpen={openReference} onBookmark={(surah, ayah) => void persist({ type: 'bookmark', surahNumber: surah, ayahNumber: ayah }).then(saved => { if (saved) notify(copy.bookmark) })} />
+        <QuranSciences onOpen={openReference} />
+          <QuranStudyLibrary language={locale === 'en' ? 'en' : 'ar'} onOpenReference={openReference} onPlayReference={(surah, ayah) => requestAudio(ayah, surah)} userId={user?.id} favorites={favoritesData?.items ?? []} onProgressChange={async (type, key, remove) => {
+            if (!user) return false
+            try {
+              const response = await fetch('/api/favorites', { method: remove ? 'DELETE' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemType: type, itemKey: key }) })
+              if (!response.ok) throw new Error()
+              await mutateFavorites()
+              return true
+            } catch { notify('تعذر حفظ تقدم التجويد.'); return false }
+          }} />
 
         <section className="quran-reflections-section" id="quran-reflections">
           <SectionHeading icon={<Sparkles size={20} />} title="دفتر التدبر" description="دوّن خواطرك وفوائدك الشخصية؛ هذه الملاحظات ليست تفسيرًا شرعيًا معتمدًا." compact />
-          {!user ? <a className="quran-secondary-button" href={signInUrl}>سجّل الدخول لحفظ تدبرك ومزامنته</a> : <div className="quran-reflections-layout">
+          {!user && <p className="quran-source-note">تدبرات الضيف مؤقتة وتُفقد عند إغلاق الصفحة أو تحديثها. <a href={signInUrl}>سجّل الدخول للحفظ في حسابك</a>.</p>}
+          <div className="quran-reflections-layout">
             <form className="quran-reflection-form" onSubmit={submitReflection}>
               <label><span>عنوان الوقفة</span><input value={reflectionTitle} maxLength={120} onChange={event => setReflectionTitle(event.target.value)} required placeholder="ما الذي لفت انتباهك؟" /></label>
-              <span className="quran-small-label">{selectedAyah ? `${selectedAyah.surah?.name ?? currentSurahName} · ${selectedAyah.numberInSurah}` : 'ستُربط الوقفة بالسورة الحالية'}</span>
+              <label><span>السورة</span><select value={reflectionSurah} onChange={event => { setReflectionSurah(Number(event.target.value)); setReflectionAyah('1') }}>{surahs?.map(item => <option value={item.number} key={item.number}>{item.name}</option>)}</select></label>
+              <label><span>رقم الآية</span><input type="number" min="1" max={surahs?.find(item => item.number === reflectionSurah)?.numberOfAyahs ?? 286} value={reflectionAyah} onChange={event => setReflectionAyah(event.target.value)} required /></label>
               <label><span>تأملاتك</span><textarea value={reflectionBody} maxLength={5000} rows={5} onChange={event => setReflectionBody(event.target.value)} required placeholder="اكتب الفائدة أو السؤال الذي تريد الرجوع إليه…" /></label>
               <div className="quran-reflection-actions"><button className="quran-primary-button" type="submit">{editingReflectionId ? 'تحديث الوقفة' : 'حفظ الوقفة'}</button>{editingReflectionId && <button className="quran-secondary-button" type="button" onClick={() => { setEditingReflectionId(null); setReflectionTitle(''); setReflectionBody('') }}>إلغاء التعديل</button>}</div>
             </form>
             <div className="quran-reflection-list" aria-label="التدبرات المحفوظة">
               <label className="quran-search-field"><Search size={18} /><span className="sr-only">البحث في التدبرات</span><input value={reflectionSearch} onChange={event => setReflectionSearch(event.target.value)} placeholder="ابحث في تدبراتك" /></label>
-              <button className="quran-secondary-button" type="button" disabled={!account?.reflections.length} onClick={() => {
-                const file = new Blob([JSON.stringify(account?.reflections ?? [], null, 2)], { type: 'application/json' })
+              <label><span>تصفية حسب السورة</span><select value={reflectionFilter} onChange={event => setReflectionFilter(event.target.value)}><option value="all">كل السور</option>{surahs?.map(item => <option value={item.number} key={item.number}>{item.name}</option>)}</select></label>
+              <button className="quran-secondary-button" type="button" disabled={!(user ? account?.reflections : guestReflections)?.length} onClick={() => {
+                const file = new Blob([JSON.stringify(user ? account?.reflections ?? [] : guestReflections, null, 2)], { type: 'application/json' })
                 const url = URL.createObjectURL(file)
                 const link = document.createElement('a')
                 link.href = url
@@ -859,14 +833,14 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
                 link.click()
                 URL.revokeObjectURL(url)
               }}><Download size={15} />تصدير التدبرات</button>
-              {(account?.reflections ?? []).filter(reflection => !reflectionSearch.trim() || normalizeSearch(`${reflection.title} ${reflection.body}`).includes(normalizeSearch(reflectionSearch))).map(reflection => <article className="quran-reflection-entry" key={reflection.id}>
+              {(user ? account?.reflections ?? [] : guestReflections).filter(reflection => (reflectionFilter === 'all' || reflection.surahNumber === Number(reflectionFilter)) && (!reflectionSearch.trim() || normalizeSearch(`${reflection.title} ${reflection.body} ${surahs?.find(item => item.number === reflection.surahNumber)?.name ?? ''}`).includes(normalizeSearch(reflectionSearch)))).map(reflection => <article className="quran-reflection-entry" key={reflection.id}>
                 <button className="quran-reflection-reference" type="button" onClick={() => openReference(reflection.surahNumber, reflection.ayahNumber ?? 1)}>{surahs?.find(item => item.number === reflection.surahNumber)?.name ?? `Surah ${reflection.surahNumber}`}{reflection.ayahNumber ? ` · ${reflection.ayahNumber}` : ''}</button>
                 <h3>{reflection.title}</h3><p>{reflection.body}</p>
-                <div className="quran-reflection-actions"><button type="button" onClick={() => editReflection(reflection)}>تعديل</button><button type="button" onClick={() => void persist({ type: 'reflection', id: reflection.id }, 'DELETE')}>حذف</button></div>
+                <div className="quran-reflection-actions"><button type="button" onClick={() => editReflection(reflection)}>تعديل</button><button type="button" onClick={() => user ? void persist({ type: 'reflection', id: reflection.id }, 'DELETE') : setGuestReflections(items => items.filter(item => item.id !== reflection.id))}>حذف</button></div>
               </article>)}
-              {!account?.reflections.length && <p className="quran-muted-copy">لم تحفظ وقفات بعد. ابدأ بتدوين أول فائدة.</p>}
+              {!(user ? account?.reflections : guestReflections)?.length && <p className="quran-muted-copy">لم تحفظ وقفات بعد. ابدأ بتدوين أول فائدة.</p>}
             </div>
-          </div>}
+          </div>
         </section>
 
         <section className="quran-personal-grid" id="quran-journey">

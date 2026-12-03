@@ -23,9 +23,21 @@ async function fetchPublishedContent(url: string) {
   return response.json() as Promise<{ items: PublishedContent[] }>
 }
 
-export default function QuranStudyLibrary({ language = 'ar', onOpenReference, onPlayReference }: { language?: 'ar' | 'en'; onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void }) {
+export default function QuranStudyLibrary({ language = 'ar', onOpenReference, onPlayReference, userId, favorites, onProgressChange }: { language?: 'ar' | 'en'; onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void; userId?: string; favorites: { itemType: string; itemKey: string }[]; onProgressChange: (type: string, key: string, remove: boolean) => Promise<boolean> }) {
   const [activeLesson, setActiveLesson] = useState(0)
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
+  const [guestCompleted, setGuestCompleted] = useState<string[]>([])
+  const [guestSaved, setGuestSaved] = useState<string[]>([])
+  const completed = userId ? favorites.filter(item => item.itemType === 'tajweed-completed').map(item => item.itemKey) : guestCompleted
+  const saved = userId ? favorites.filter(item => item.itemType === 'tajweed-saved').map(item => item.itemKey) : guestSaved
+  const toggleLesson = async (type: 'tajweed-completed' | 'tajweed-saved', key: string) => {
+    const list = type === 'tajweed-completed' ? completed : saved
+    const remove = list.includes(key)
+    if (userId) { await onProgressChange(type, key, remove); return }
+    const update = (items: string[]) => remove ? items.filter(item => item !== key) : [...items, key]
+    if (type === 'tajweed-completed') setGuestCompleted(update)
+    else setGuestSaved(update)
+  }
   const { data: publishedContent } = useSWR(`/api/quran/content?language=${language}&limit=24`, fetchPublishedContent)
   const lesson = tajweedLessons[activeLesson]
   const question = lesson
@@ -49,10 +61,11 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
           <span className="quran-heading-icon"><BookOpen aria-hidden="true" /></span>
           <div><h2>تعلم التجويد</h2><p>دروس متدرجة ومراجعة تفاعلية مختصرة</p></div>
         </div>
+        <p className="quran-source-note">التقدم: {completed.length} من {tajweedLessons.length} دروس{userId ? ' · محفوظ في حسابك' : ' · مؤقت خلال الزيارة'}</p>
         <div className="quran-lesson-tabs" role="group" aria-label="دروس التجويد">
           {tajweedLessons.map((item, index) => (
             <button key={item.title} type="button" aria-pressed={activeLesson === index} onClick={() => chooseLesson(index)}>
-              <span>{item.title}</span><small>{item.level}</small>
+              <span>{item.title}</span><small>{item.level}{saved.includes(item.title) ? ' · محفوظ' : ''}{completed.includes(item.title) ? ' · مكتمل' : ''}</small>
             </button>
           ))}
         </div>
@@ -70,6 +83,7 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
             </div>
           </div>
           <small>التسجيل تلاوة للآية بالقارئ المختار، وليس شرحًا صوتيًا. لضبط الأداء العملي، يُنصح بالتلقي على معلم متقن.</small>
+          <div className="quran-inline-actions"><button type="button" aria-pressed={saved.includes(lesson.title)} onClick={() => void toggleLesson('tajweed-saved', lesson.title)}>{saved.includes(lesson.title) ? 'إزالة من الدروس المحفوظة' : 'حفظ الدرس'}</button><button type="button" aria-pressed={completed.includes(lesson.title)} onClick={() => void toggleLesson('tajweed-completed', lesson.title)}>{completed.includes(lesson.title) ? 'إلغاء الإكمال' : 'تحديد الدرس مكتملًا'}</button><button type="button" onClick={() => setSelectedAnswer(null)}>إعادة الاختبار</button></div>
         </div>
         <div className="quran-quiz" aria-labelledby="quran-quiz-title">
           <div className="quran-quiz-heading"><strong id="quran-quiz-title">اختبر فهمك</strong><span>الدرس {activeLesson + 1} / {tajweedLessons.length}</span></div>
@@ -84,6 +98,7 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
           {selectedAnswer !== null && <p className={selectedAnswer === question.answer ? 'quran-quiz-feedback is-correct' : 'quran-quiz-feedback is-incorrect'} role="status">
             {selectedAnswer === question.answer ? 'إجابة صحيحة' : selectedAnswer === -1 ? `الإجابة: ${question.options[question.answer]}` : `الإجابة الصحيحة: ${question.options[question.answer]}`}
           </p>}
+          <button className="quran-text-button" type="button" disabled={activeLesson === 0} onClick={() => chooseLesson(activeLesson - 1)}>الدرس السابق</button>
           <button className="quran-text-button" type="button" onClick={selectedAnswer === null ? () => setSelectedAnswer(-1) : nextLesson}>
             {selectedAnswer === null ? <><Check aria-hidden="true" />إظهار الإجابة</> : <><RotateCcw aria-hidden="true" />الدرس التالي</>}
           </button>
@@ -107,6 +122,9 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
           <p>«الماهر بالقرآن مع السفرة الكرام البررة، والذي يقرأ القرآن ويتتعتع فيه وهو عليه شاق له أجران»</p>
           <cite><a href="https://sunnah.com/muslim:798" target="_blank" rel="noopener noreferrer">صحيح مسلم، ٧٩٨</a></cite>
         </blockquote>
+        <blockquote><p>«مثل الذي يقرأ القرآن كالأترجة طعمها طيب وريحها طيب»</p><cite><a href="https://sunnah.com/bukhari:5020" target="_blank" rel="noopener noreferrer">صحيح البخاري، ٥٠٢٠ · صحيح</a></cite></blockquote>
+        <blockquote><p>«سورة من القرآن ثلاثون آية تشفع لصاحبها حتى يغفر له: تبارك الذي بيده الملك»</p><cite><a href="https://sunnah.com/abudawud:1400" target="_blank" rel="noopener noreferrer">سنن أبي داود، ١٤٠٠ · حسّنه عدد من أهل العلم</a></cite></blockquote>
+        <p>من آداب التلاوة الإخلاص والإنصات والتدبر والعمل بما يتعلمه القارئ، مع تعاهد المحفوظ ومراجعة أهل العلم فيما يشكل.</p>
         <p className="quran-source-note">قد تختلف أرقام الأحاديث باختلاف الطبعات؛ الروابط تحيل إلى مصدر التخريج.</p>
       </article>
     </section>
