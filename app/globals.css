@@ -938,9 +938,9 @@ html[data-theme='light'] { --chart-1: #427c4d; --chart-2: #b18931; }
 .quran-platform .quran-surah-names strong, .quran-platform .quran-division-title strong, .quran-platform .quran-topic-grid button span { font-size: 18px; }
 .quran-platform .quran-surah-names small, .quran-platform .quran-surah-type, .quran-platform .quran-division-range, .quran-platform .quran-division-pages, .quran-platform .quran-division-title small, .quran-platform .quran-topic-grid button small { font-size: 15px; }
 .quran-platform .quran-reader-toolbar > label, .quran-platform .quran-reader-toolbar select, .quran-platform .quran-page-controls label, .quran-platform .quran-page-controls button { font-size: 16px; }
-.quran-platform .quran-reader-toolbar > .quran-search-field { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 58px; padding: 0 18px; border-color: var(--gold-muted); background: var(--surface-raised); }
+.quran-platform .quran-reader-toolbar > .quran-search-field { flex-direction: row; align-items: center; min-height: 44px; padding: 0 12px; border-color: var(--gold-muted); background: var(--surface-raised); }
 .quran-platform .quran-search-field:focus-within { outline: 2px solid var(--gold-light); outline-offset: 2px; }
-.quran-platform .quran-search-field input { font-size: 17px; }
+.quran-platform .quran-search-field input { font-size: 14px; }
 .quran-platform .quran-search-results { max-height: 420px; padding: 8px; border: 1px solid var(--green-border); border-radius: 14px; background: var(--surface-raised); }
 .quran-platform .quran-search-results > button { padding: 12px; font-size: 18px; }
 .quran-platform .quran-result-ref { font-size: 15px; font-weight: 700; }
