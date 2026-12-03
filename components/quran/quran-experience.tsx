@@ -837,7 +837,7 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
             <div className="quran-science-list">{quranStudies.map((study, index) => <div key={study}><span>{String(index + 1).padStart(2, '0')}</span><strong>{study}</strong></div>)}</div>
           </article>
         </section>
-          <QuranStudyLibrary language={locale === 'en' ? 'en' : 'ar'} />
+          <QuranStudyLibrary language={locale === 'en' ? 'en' : 'ar'} onOpenReference={openReference} onPlayReference={(surah, ayah) => requestAudio(ayah, surah)} />
 
         <section className="quran-reflections-section" id="quran-reflections">
           <SectionHeading icon={<Sparkles size={20} />} title="دفتر التدبر" description="دوّن خواطرك وفوائدك الشخصية؛ هذه الملاحظات ليست تفسيرًا شرعيًا معتمدًا." compact />

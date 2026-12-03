@@ -879,6 +879,10 @@ html[data-theme='light'] { --chart-1: #427c4d; --chart-2: #b18931; }
 .quran-lesson-detail h3 { margin: 5px 0; font-family: 'Amiri', serif; font-size: 18px; }
 .quran-lesson-detail p { margin: 5px 0; font-size: 10px; line-height: 1.8; }
 .quran-lesson-detail .quran-small-label { gap: 5px; }
+.quran-lesson-example { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid var(--green-border); border-radius: 12px; }
+.quran-lesson-example strong, .quran-lesson-example p { font-size: 14px; }
+.quran-lesson-example p { margin: 0; }
+.quran-platform .quran-lesson-detail p, .quran-platform .quran-lesson-detail > small, .quran-platform .quran-lesson-tabs span, .quran-platform .quran-lesson-tabs small, .quran-platform .quran-quiz > p, .quran-platform .quran-quiz-options button { font-size: 14px; }
 .quran-quiz { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--green-border); }
 .quran-quiz-heading { display: flex; align-items: center; justify-content: space-between; color: var(--gold-light); font-size: 10px; }
 .quran-quiz > p { font-size: 10px; }

@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { BookOpen, Check, ExternalLink, RotateCcw, Sparkles } from 'lucide-react'
+import { BookOpen, Check, ExternalLink, Play, RotateCcw, Sparkles } from 'lucide-react'
 import { quranContentCategories } from '@/lib/quran/content'
+import { tajweedLessons } from '@/lib/quran/tajweed-lessons'
 
 type PublishedContent = {
   id: string
@@ -16,62 +17,30 @@ type PublishedContent = {
   ayahNumber: number | null
 }
 
-const tajweedLessons = [
-  {
-    title: 'النون الساكنة والتنوين',
-    summary: 'أربعة أحكام تُعرف من الحرف الذي يلي النون الساكنة أو التنوين.',
-    detail: 'الإظهار مع حروف الحلق الستة: ء، هـ، ع، ح، غ، خ. والإدغام مع: ي، ر، م، ل، و، ن. والإقلاب عند الباء، والإخفاء مع بقية الحروف.',
-    level: 'المستوى الأول',
-  },
-  {
-    title: 'الميم الساكنة',
-    summary: 'إخفاء شفوي عند الباء، وإدغام شفوي عند الميم، وإظهار شفوي مع بقية الحروف.',
-    detail: 'تُراعى الغنة في الإخفاء والإدغام، ويُتلقى الأداء بالمشافهة على قارئ متقن.',
-    level: 'المستوى الأول',
-  },
-  {
-    title: 'المدود',
-    summary: 'المد الطبيعي حركتان، وتتفرع عنه أنواع مرتبطة بسبب الهمز أو السكون.',
-    detail: 'من أشهرها المد المتصل والمنفصل واللازم والعارض للسكون. مقدار بعض المدود يختلف باختلاف الرواية وطريق الأداء.',
-    level: 'المستوى الثاني',
-  },
-  {
-    title: 'المخارج والصفات',
-    summary: 'تبدأ دراسة المخارج بالجوف والحلق واللسان والشفتين والخيشوم.',
-    detail: 'التطبيق الصوتي ضروري لضبط صفات الحروف والتفخيم والترقيق؛ هذا الملخص لا يغني عن التلقي والمشافهة.',
-    level: 'المستوى المتقدم',
-  },
-]
-
-const quizQuestions = [
-  { question: 'ما حكم النون الساكنة إذا جاء بعدها حرف الباء؟', options: ['إظهار حلقي', 'إقلاب', 'إدغام بغير غنة'], answer: 1 },
-  { question: 'ما حكم الميم الساكنة إذا جاء بعدها حرف الباء؟', options: ['إخفاء شفوي', 'إدغام شفوي', 'إظهار شفوي'], answer: 0 },
-  { question: 'كم مقدار المد الطبيعي؟', options: ['حركتان', 'أربع حركات دائماً', 'ست حركات دائماً'], answer: 0 },
-]
-
 async function fetchPublishedContent(url: string) {
   const response = await fetch(url)
   if (!response.ok) throw new Error('Unable to load published Quran content.')
   return response.json() as Promise<{ items: PublishedContent[] }>
 }
 
-export default function QuranStudyLibrary({ language = 'ar' }: { language?: 'ar' | 'en' }) {
+export default function QuranStudyLibrary({ language = 'ar', onOpenReference, onPlayReference }: { language?: 'ar' | 'en'; onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void }) {
   const [activeLesson, setActiveLesson] = useState(0)
-  const [questionIndex, setQuestionIndex] = useState(0)
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
   const { data: publishedContent } = useSWR(`/api/quran/content?language=${language}&limit=24`, fetchPublishedContent)
   const lesson = tajweedLessons[activeLesson]
-  const question = quizQuestions[questionIndex]
+  const question = lesson
 
   const answerQuestion = (answer: number) => {
     if (selectedAnswer !== null) return
     setSelectedAnswer(answer)
   }
 
-  const nextQuestion = () => {
-    setQuestionIndex(index => (index + 1) % quizQuestions.length)
+  const chooseLesson = (index: number) => {
+    setActiveLesson(index)
     setSelectedAnswer(null)
   }
+
+  const nextLesson = () => chooseLesson((activeLesson + 1) % tajweedLessons.length)
 
   return <>
     <section className="quran-study-grid" aria-label="تعلم التجويد وفضائل القرآن">
@@ -82,7 +51,7 @@ export default function QuranStudyLibrary({ language = 'ar' }: { language?: 'ar'
         </div>
         <div className="quran-lesson-tabs" role="group" aria-label="دروس التجويد">
           {tajweedLessons.map((item, index) => (
-            <button key={item.title} type="button" aria-pressed={activeLesson === index} onClick={() => setActiveLesson(index)}>
+            <button key={item.title} type="button" aria-pressed={activeLesson === index} onClick={() => chooseLesson(index)}>
               <span>{item.title}</span><small>{item.level}</small>
             </button>
           ))}
@@ -92,10 +61,18 @@ export default function QuranStudyLibrary({ language = 'ar' }: { language?: 'ar'
           <h3>{lesson.title}</h3>
           <p>{lesson.summary}</p>
           <p>{lesson.detail}</p>
-          <small>لضبط الأداء العملي، يُنصح بالتلقي والمشافهة على معلم متقن.</small>
+          <div className="quran-lesson-example">
+            <strong>مثال قرآني</strong>
+            <p>{lesson.example.label}</p>
+            <div className="quran-inline-actions">
+              <button type="button" onClick={() => onOpenReference(lesson.example.surah, lesson.example.ayah)}><BookOpen size={15} aria-hidden="true" />فتح الآية في المصحف</button>
+              <button type="button" onClick={() => onPlayReference(lesson.example.surah, lesson.example.ayah)}><Play size={15} aria-hidden="true" />الاستماع للآية</button>
+            </div>
+          </div>
+          <small>التسجيل تلاوة للآية بالقارئ المختار، وليس شرحًا صوتيًا. لضبط الأداء العملي، يُنصح بالتلقي على معلم متقن.</small>
         </div>
         <div className="quran-quiz" aria-labelledby="quran-quiz-title">
-          <div className="quran-quiz-heading"><strong id="quran-quiz-title">اختبر فهمك</strong><span>{questionIndex + 1} / {quizQuestions.length}</span></div>
+          <div className="quran-quiz-heading"><strong id="quran-quiz-title">اختبر فهمك</strong><span>الدرس {activeLesson + 1} / {tajweedLessons.length}</span></div>
           <p>{question.question}</p>
           <div className="quran-quiz-options">
             {question.options.map((option, index) => (
@@ -105,10 +82,10 @@ export default function QuranStudyLibrary({ language = 'ar' }: { language?: 'ar'
             ))}
           </div>
           {selectedAnswer !== null && <p className={selectedAnswer === question.answer ? 'quran-quiz-feedback is-correct' : 'quran-quiz-feedback is-incorrect'} role="status">
-            {selectedAnswer === question.answer ? 'إجابة صحيحة' : `الإجابة الصحيحة: ${question.options[question.answer]}`}
+            {selectedAnswer === question.answer ? 'إجابة صحيحة' : selectedAnswer === -1 ? `الإجابة: ${question.options[question.answer]}` : `الإجابة الصحيحة: ${question.options[question.answer]}`}
           </p>}
-          <button className="quran-text-button" type="button" onClick={selectedAnswer === null ? () => setSelectedAnswer(-1) : nextQuestion}>
-            {selectedAnswer === null ? <><Check aria-hidden="true" />إظهار الإجابة</> : <><RotateCcw aria-hidden="true" />السؤال التالي</>}
+          <button className="quran-text-button" type="button" onClick={selectedAnswer === null ? () => setSelectedAnswer(-1) : nextLesson}>
+            {selectedAnswer === null ? <><Check aria-hidden="true" />إظهار الإجابة</> : <><RotateCcw aria-hidden="true" />الدرس التالي</>}
           </button>
         </div>
       </article>
