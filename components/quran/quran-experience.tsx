@@ -143,7 +143,7 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   const [dailyPageGoal, setDailyPageGoal] = useState(20)
   const [reminderEnabled, setReminderEnabled] = useState(false)
   const [reminderTime, setReminderTime] = useState('20:00')
-  const [showTranslation, setShowTranslation] = useState((controlledLocale ?? initialLocale) !== 'ar')
+  const showTranslation = locale !== 'ar'
   const [focusMode, setFocusMode] = useState(false)
   const [reflectionTitle, setReflectionTitle] = useState('')
   const [reflectionBody, setReflectionBody] = useState('')
@@ -178,11 +178,11 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   const { data: structure } = useSWR<QuranStructure>('/api/quran/structure', fetcher)
   const { data: dailyAyah } = useSWR<DailyAyah>(`/api/quran/daily?edition=${translationEdition}`, fetcher)
   const { data: surah, error: surahError } = useSWR<SurahData>(`/api/quran/${surahNumber}`, fetcher)
-  const { data: translation } = useSWR<SurahData>(showTranslation ? `/api/quran/${surahNumber}?edition=${translationEdition}` : null, fetcher)
+  const { data: translation, error: translationError } = useSWR<SurahData>(showTranslation ? `/api/quran/${surahNumber}?edition=${translationEdition}` : null, fetcher)
   const pageKey = pageMode ? `/api/quran/page/${pageNumber}` : null
   const translatedPageKey = pageMode && showTranslation ? `/api/quran/page/${pageNumber}?edition=${translationEdition}` : null
   const { data: readerPage, error: readerPageError } = useSWR<PageData>(pageKey, fetcher)
-  const { data: translatedPage } = useSWR<PageData>(translatedPageKey, fetcher)
+  const { data: translatedPage, error: translatedPageError } = useSWR<PageData>(translatedPageKey, fetcher)
   const audioKey = audioRequest ? `/api/quran/${audioRequest.surahNumber}?edition=${reciter}` : null
   const { data: audioSurah, error: audioError } = useSWR<SurahData>(audioKey, fetcher)
   const tafsirKey = selectedAyah && tafsirOpen ? `/api/tafsir/${selectedAyah.number}?edition=${tafsirEdition}` : null
@@ -237,10 +237,6 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   useEffect(() => {
     if (controlledLocale) setLocale(controlledLocale)
   }, [controlledLocale])
-
-  useEffect(() => {
-    setShowTranslation(locale !== 'ar')
-  }, [locale])
 
   useEffect(() => {
     if (!account?.settings || settingsApplied.current) return
@@ -420,8 +416,11 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
 
   const copyAyah = async (ayah: Ayah, surahName: string, withoutDiacritics = false) => {
     try {
-      const text = withoutDiacritics ? ayah.text.replace(/[\u064B-\u065F\u0670\u0640]/g, '') : ayah.text
-      await navigator.clipboard.writeText(`${text} — ${surahName} ${ayah.numberInSurah}`)
+  const translatedText = dailyAyah?.number === ayah.number ? dailyAyah.translation : readerTranslationAyahs?.find(item => item.number === ayah.number)?.text
+  if (showTranslation && !translatedText) return notify(copy.noResults)
+  const verseText = showTranslation ? translatedText! : ayah.text
+  const text = withoutDiacritics ? verseText.replace(/[\u064B-\u065F\u0670\u0640]/g, '') : verseText
+  await navigator.clipboard.writeText(`${text} — ${surahName} ${ayah.numberInSurah}`)
       notify(copy.copy)
     } catch {
       notify('Clipboard access is unavailable in this browser.')
@@ -429,8 +428,10 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   }
 
   const shareAyah = async (ayah: Ayah, surahName: string) => {
-    const text = `${ayah.text} — ${surahName} ${ayah.numberInSurah}`
-    try {
+  const translatedText = dailyAyah?.number === ayah.number ? dailyAyah.translation : readerTranslationAyahs?.find(item => item.number === ayah.number)?.text
+  if (showTranslation && !translatedText) return notify(copy.noResults)
+  const text = `${showTranslation ? translatedText : ayah.text} — ${surahName} ${ayah.numberInSurah}`
+  try {
       if (navigator.share) await navigator.share({ title: copy.title, text })
       else await navigator.clipboard.writeText(text)
       notify(copy.share)
@@ -563,10 +564,11 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
   }
 
   const requestAudio = (ayahNumber = 1, targetSurah = surahNumber) => setAudioRequest({ surahNumber: targetSurah, ayahNumber })
-  const dailySurahName = dailyAyah?.surah.name ?? ''
+  const dailySurahName = (locale === 'ar' ? dailyAyah?.surah.name : dailyAyah?.surah.englishName) ?? ''
   const todayProgress = Math.min(100, Math.round((pagesToday / Math.max(dailyPageGoal, 1)) * 100))
   const activeKhatmaProgress = activeKhatma ? Math.min(100, Math.round((activeKhatma.currentPage / 604) * 100)) : 0
-  const currentSurahName = selectedAyah?.surah?.name ?? (pageMode ? readerPage?.ayahs[0]?.surah.name : surah?.name) ?? `Surah ${surahNumber}`
+  const currentSurah = selectedAyah?.surah ?? (pageMode ? readerPage?.ayahs[0]?.surah : surah)
+  const currentSurahName = (locale === 'ar' ? currentSurah?.name : currentSurah?.englishName) ?? `Surah ${surahNumber}`
   const localeFormatter = (value: number) => numberFormat.format(value)
 
   return (
@@ -615,42 +617,41 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
         <section className="quran-reader-section" id="quran-reader" aria-labelledby="quran-reader-title">
           <SectionHeading id="quran-reader-title" icon={<Languages size={20} />} title={copy.reader} description={copy.subtitle} />
           <div className="quran-reader-toolbar">
-            <label><span>{copy.index}</span><select value={surahNumber} onChange={event => openSurah(Number(event.target.value))}>{surahs?.map(item => <option value={item.number} key={item.number}>{item.number}. {item.name} — {item.englishName}</option>) ?? <option value={surahNumber}>{currentSurahName}</option>}</select></label>
-            <label><span>{copy.reciter}</span><select value={reciter} onChange={event => setReciter(event.target.value)}>{availableReciters.map(item => <option value={item.identifier} key={item.identifier}>{item.name}</option>)}</select></label>
-            <label><span>الجزء</span><select value="" onChange={event => { const item = structure?.juzs.find(entry => entry.number === Number(event.target.value)); if (item) openReference(item.start.surah, item.start.ayah) }}><option value="">اختر الجزء</option>{structure?.juzs.map(item => <option value={item.number} key={item.number}>الجزء {localeFormatter(item.number)}</option>)}</select></label>
-            <label><span>الآية</span><select value="" onChange={event => { const ayah = Number(event.target.value); if (ayah) openReference(surahNumber, ayah) }}><option value="">اختر الآية</option>{surah?.ayahs.map(item => <option value={item.numberInSurah} key={item.number}>{localeFormatter(item.numberInSurah)}</option>)}</select></label>
+            <label><span>{copy.index}</span><select value={surahNumber} onChange={event => openSurah(Number(event.target.value))}>{surahs?.map(item => <option value={item.number} key={item.number}>{item.number}. {locale === 'ar' ? `${item.name} — ${item.englishName}` : item.englishName}</option>) ?? <option value={surahNumber}>{currentSurahName}</option>}</select></label>
+            <label><span>{copy.reciter}</span><select value={reciter} onChange={event => setReciter(event.target.value)}>{availableReciters.map(item => <option value={item.identifier} key={item.identifier}>{locale === 'ar' ? item.name : item.englishName}</option>)}</select></label>
+            <label><span>{locale === 'ar' ? 'الجزء' : 'Juz'}</span><select value="" onChange={event => { const item = structure?.juzs.find(entry => entry.number === Number(event.target.value)); if (item) openReference(item.start.surah, item.start.ayah) }}><option value="">{locale === 'ar' ? 'اختر الجزء' : 'Select juz'}</option>{structure?.juzs.map(item => <option value={item.number} key={item.number}>{locale === 'ar' ? 'الجزء' : 'Juz'} {localeFormatter(item.number)}</option>)}</select></label>
+            <label><span>{locale === 'ar' ? 'الآية' : 'Verse'}</span><select value="" onChange={event => { const ayah = Number(event.target.value); if (ayah) openReference(surahNumber, ayah) }}><option value="">{locale === 'ar' ? 'اختر الآية' : 'Select verse'}</option>{surah?.ayahs.map(item => <option value={item.numberInSurah} key={item.number}>{localeFormatter(item.numberInSurah)}</option>)}</select></label>
             <button className="quran-play-surah" type="button" onClick={() => requestAudio()} disabled={Boolean(audioRequest)}><Play size={15} />{audioRequest ? copy.loading : copy.play}</button>
-            <label className="quran-search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">البحث في السور والآيات</span><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="ابحث عن سورة أو كلمات من آية" /></label>
+            <label className="quran-search-field"><Search size={18} aria-hidden="true" /><span className="sr-only">{locale === 'ar' ? 'البحث في السور والآيات' : 'Search surahs and verses'}</span><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder={locale === 'ar' ? 'ابحث عن سورة أو كلمات من آية' : 'Search for a surah or words from a verse'} /></label>
           </div>
           {normalizedSearch && <div className="quran-search-results" aria-live="polite">
-            {matchingSurahs.map(item => <button type="button" key={`surah-${item.number}`} onClick={() => { openSurah(item.number); setSearchText('') }}><span className="quran-result-ref">سورة {localeFormatter(item.number)}</span><span>{item.name} · {item.englishName}</span></button>)}
-            {searchError && <p className="quran-error-message">تعذر البحث في الآيات الآن.</p>}
-            {searchResults?.map(result => <button type="button" key={result.number} onClick={() => { openReference(result.surah.number, result.numberInSurah); setSearchText('') }}><span className="quran-result-ref">{result.surah.name} · {localeFormatter(result.numberInSurah)}</span><span>{result.text}</span></button>)}
+            {matchingSurahs.map(item => <button type="button" key={`surah-${item.number}`} onClick={() => { openSurah(item.number); setSearchText('') }}><span className="quran-result-ref">{locale === 'ar' ? 'سورة' : 'Surah'} {localeFormatter(item.number)}</span><span>{locale === 'ar' ? `${item.name} · ${item.englishName}` : item.englishName}</span></button>)}
+            {searchError && <p className="quran-error-message">{locale === 'ar' ? 'تعذر البحث في الآيات الآن.' : 'Unable to search verses right now.'}</p>}
+            {searchResults?.map(result => <button type="button" key={result.number} onClick={() => { openReference(result.surah.number, result.numberInSurah); setSearchText('') }}><span className="quran-result-ref">{locale === 'ar' ? result.surah.name : result.surah.englishName} · {localeFormatter(result.numberInSurah)}</span><span>{result.text}</span></button>)}
             {!matchingSurahs.length && (!searchKey || searchResults?.length === 0) && <p className="quran-empty-state">{copy.noResults}</p>}
           </div>}
 
-          <div className="quran-page-controls" aria-label="التنقل بين صفحات المصحف">
-            {locale !== 'ar' && <button className={`quran-toggle-button ${showTranslation ? 'is-on' : ''}`} type="button" aria-pressed={showTranslation} onClick={() => setShowTranslation(value => !value)}><Languages size={16} />{copy.showTranslation}</button>}
-            <button type="button" aria-label="الصفحة السابقة" disabled={!pageMode || pageNumber <= 1} onClick={() => openPage(pageNumber - 1)}><ArrowRight aria-hidden="true" />السابق</button>
-            <button type="button" aria-label="الصفحة التالية" disabled={!pageMode || pageNumber >= 604} onClick={() => openPage(pageNumber + 1)}>التالي<ArrowLeft aria-hidden="true" /></button>
-            <label><span>رقم الصفحة</span><input type="number" min="1" max="604" value={pageInput} onChange={event => setPageInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229 && Number.isInteger(Number(pageInput)) && Number(pageInput) >= 1 && Number(pageInput) <= 604) openPage(Number(pageInput)) }} /></label>
-            <button type="button" disabled={!pageInput || !Number.isInteger(Number(pageInput)) || Number(pageInput) < 1 || Number(pageInput) > 604} onClick={() => openPage(Number(pageInput))}>انتقال</button>
-            <button type="button" className={pageMode ? 'is-on' : ''} aria-pressed={pageMode} onClick={() => pageMode ? setPageMode(false) : openPage(selectedAyah?.page ?? surah?.ayahs[0]?.page ?? 1)}>{pageMode ? 'عرض السورة' : 'عرض صفحة المصحف'}</button>
-            <button type="button" className="quran-toggle-button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? 'إنهاء التركيز' : 'وضع التركيز'}</button>
-            <button type="button" className="quran-toggle-button" onClick={() => void toggleFullscreen()}><Maximize2 aria-hidden="true" />ملء الشاشة</button>
-            <button type="button" className="quran-toggle-button" onClick={() => void downloadForOffline()}><Download aria-hidden="true" />دون اتصال</button>
+          <div className="quran-page-controls" aria-label={locale === 'ar' ? 'التنقل بين صفحات المصحف' : 'Quran page navigation'}>
+            <button type="button" aria-label={locale === 'ar' ? 'الصفحة السابقة' : 'Previous page'} disabled={!pageMode || pageNumber <= 1} onClick={() => openPage(pageNumber - 1)}><ArrowRight aria-hidden="true" />{locale === 'ar' ? 'السابق' : 'Previous'}</button>
+            <button type="button" aria-label={locale === 'ar' ? 'الصفحة التالية' : 'Next page'} disabled={!pageMode || pageNumber >= 604} onClick={() => openPage(pageNumber + 1)}>{locale === 'ar' ? 'التالي' : 'Next'}<ArrowLeft aria-hidden="true" /></button>
+            <label><span>{locale === 'ar' ? 'رقم الصفحة' : 'Page number'}</span><input type="number" min="1" max="604" value={pageInput} onChange={event => setPageInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229 && Number.isInteger(Number(pageInput)) && Number(pageInput) >= 1 && Number(pageInput) <= 604) openPage(Number(pageInput)) }} /></label>
+            <button type="button" disabled={!pageInput || !Number.isInteger(Number(pageInput)) || Number(pageInput) < 1 || Number(pageInput) > 604} onClick={() => openPage(Number(pageInput))}>{locale === 'ar' ? 'انتقال' : 'Go'}</button>
+            <button type="button" className={pageMode ? 'is-on' : ''} aria-pressed={pageMode} onClick={() => pageMode ? setPageMode(false) : openPage(selectedAyah?.page ?? surah?.ayahs[0]?.page ?? 1)}>{pageMode ? (locale === 'ar' ? 'عرض السورة' : 'Surah view') : (locale === 'ar' ? 'عرض صفحة المصحف' : 'Page view')}</button>
+            <button type="button" className="quran-toggle-button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? (locale === 'ar' ? 'إنهاء التركيز' : 'Exit focus') : (locale === 'ar' ? 'وضع التركيز' : 'Focus mode')}</button>
+            <button type="button" className="quran-toggle-button" onClick={() => void toggleFullscreen()}><Maximize2 aria-hidden="true" />{locale === 'ar' ? 'ملء الشاشة' : 'Full screen'}</button>
+            <button type="button" className="quran-toggle-button" onClick={() => void downloadForOffline()}><Download aria-hidden="true" />{locale === 'ar' ? 'دون اتصال' : 'Offline reading'}</button>
           </div>
 
           <div className="quran-surah-heading">
-            <div><span className="quran-small-label">{pageMode ? `الصفحة ${localeFormatter(pageNumber)} · ` : ''}{(pageMode ? readerPage?.ayahs[0]?.surah.revelationType : surah?.revelationType) === 'Meccan' ? 'مكية' : 'مدنية'} · {pageMode ? readerPage?.ayahs.length ?? '—' : surah?.numberOfAyahs ?? '—'} {copy.verses}</span><h3>{currentSurahName}</h3><span className="quran-surah-english">{pageMode ? readerPage?.ayahs[0]?.surah.englishName : surah?.englishName} · {pageMode ? readerPage?.ayahs[0]?.surah.englishNameTranslation : surah?.englishNameTranslation}</span></div>
-            <div className="quran-surah-heading-actions"><button className={`quran-text-button ${isCurrentSurahFavorite ? 'is-favorite' : ''}`} type="button" aria-pressed={isCurrentSurahFavorite} onClick={() => void toggleSurahFavorite()}><Heart size={16} fill={isCurrentSurahFavorite ? 'currentColor' : 'none'} />{isCurrentSurahFavorite ? 'إزالة السورة من المفضلة' : 'إضافة السورة للمفضلة'}</button><button className="quran-text-button" type="button" onClick={() => setSettingsOpen(value => !value)}><Settings2 size={16} />{copy.settings}</button></div>
+            <div><span className="quran-small-label">{pageMode ? `${locale === 'ar' ? 'الصفحة' : 'Page'} ${localeFormatter(pageNumber)} · ` : ''}{(pageMode ? readerPage?.ayahs[0]?.surah.revelationType : surah?.revelationType) === 'Meccan' ? (locale === 'ar' ? 'مكية' : 'Meccan') : (locale === 'ar' ? 'مدنية' : 'Medinan')} · {pageMode ? readerPage?.ayahs.length ?? '—' : surah?.numberOfAyahs ?? '—'} {copy.verses}</span><h3>{currentSurahName}</h3><span className="quran-surah-english">{pageMode ? readerPage?.ayahs[0]?.surah.englishName : surah?.englishName} · {pageMode ? readerPage?.ayahs[0]?.surah.englishNameTranslation : surah?.englishNameTranslation}</span></div>
+            <div className="quran-surah-heading-actions"><button className={`quran-text-button ${isCurrentSurahFavorite ? 'is-favorite' : ''}`} type="button" aria-pressed={isCurrentSurahFavorite} onClick={() => void toggleSurahFavorite()}><Heart size={16} fill={isCurrentSurahFavorite ? 'currentColor' : 'none'} />{isCurrentSurahFavorite ? (locale === 'ar' ? 'إزالة السورة من المفضلة' : 'Remove from favorites') : (locale === 'ar' ? 'إضافة السورة للمفضلة' : 'Add to favorites')}</button><button className="quran-text-button" type="button" onClick={() => setSettingsOpen(value => !value)}><Settings2 size={16} />{copy.settings}</button></div>
           </div>
 
           {settingsOpen && <div className="quran-settings-panel">
             <label><span>{copy.goal}</span><input type="number" min="1" max="604" value={dailyPageGoal} onChange={event => setDailyPageGoal(Math.min(604, Math.max(1, Number(event.target.value) || 1)))} /></label>
             <label><span>{copy.reader} · {extraCopy.fontSize}</span><input type="range" min="75" max="200" step="5" value={fontScale} onChange={event => setFontScale(Number(event.target.value))} /></label>
-            <label><span>المسافة بين السطور</span><input type="range" min="150" max="260" step="5" value={lineSpacing} onChange={event => setLineSpacing(Number(event.target.value))} /></label>
-            <label><span>نوع الخط</span><select value={fontFamily} onChange={event => setFontFamily(event.target.value as 'amiri' | 'naskh')}><option value="amiri">أميري</option><option value="naskh">خط بصيرة</option></select></label>
+            <label><span>{locale === 'ar' ? 'المسافة بين السطور' : 'Line spacing'}</span><input type="range" min="150" max="260" step="5" value={lineSpacing} onChange={event => setLineSpacing(Number(event.target.value))} /></label>
+            <label><span>{locale === 'ar' ? 'نوع الخط' : 'Font'}</span><select value={fontFamily} onChange={event => setFontFamily(event.target.value as 'amiri' | 'naskh')}><option value="amiri">{locale === 'ar' ? 'أميري' : 'Amiri'}</option><option value="naskh">{locale === 'ar' ? 'خط بصيرة' : 'Basseera'}</option></select></label>
             <label><span>{copy.tafsir}</span><select value={tafsirEdition} onChange={event => setTafsirEdition(event.target.value)}>{quranTafsirs.map(item => <option key={item.identifier} value={item.identifier}>{item.name} · {item.source}</option>)}</select></label>
             <div className="quran-reminder-control">
               <label className="quran-reminder-toggle"><input type="checkbox" checked={reminderEnabled} onChange={event => setReminderEnabled(event.target.checked)} /><span>تذكير يومي اختياري بموعد الورد</span></label>
@@ -662,32 +663,31 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
 
           {pageMode && readerPageError ? <p className="quran-error-message" role="alert">{copy.noResults}</p> : pageMode && !readerPage ? <div className="quran-loading-panel">{copy.loading}</div> : !pageMode && surahError ? <p className="quran-error-message" role="alert">{copy.noResults}</p> : !pageMode && !surah ? <div className="quran-loading-panel">{copy.loading}</div> : <div className={`quran-mushaf-sheet${pageMode ? ' is-page' : ''}`}>
             {pageMode && <div className="quran-mushaf-page-number">۞ {localeFormatter(pageNumber)} ۞</div>}
-            <div className="quran-mushaf-text" lang="ar" dir="rtl" style={{ fontSize: `${Math.min(48, Math.max(20, 29 * fontScale / 100))}px`, lineHeight: lineSpacing / 100, fontFamily: fontFamily === 'amiri' ? "'Amiri', serif" : "'Noto Sans Arabic', sans-serif" }}>
+            <div className={`quran-mushaf-text${showTranslation ? ' is-translated' : ''}`} lang={locale} dir={localeInfo.direction} style={{ fontSize: `${Math.min(48, Math.max(20, 29 * fontScale / 100))}px`, lineHeight: lineSpacing / 100, fontFamily: showTranslation ? 'sans-serif' : fontFamily === 'amiri' ? "'Amiri', serif" : "'Noto Sans Arabic', sans-serif" }}>
               {readerAyahs.map((ayah, index) => {
                 const ayahSurahNumber = ayah.surah?.number ?? surahNumber
-                const ayahSurahName = ayah.surah?.name ?? currentSurahName
+                const ayahSurahName = (locale === 'ar' ? ayah.surah?.name : ayah.surah?.englishName) ?? currentSurahName
                 const translationAyah = readerTranslationAyahs?.[index]
                 const isPlaying = currentTrack?.surahNumber === ayahSurahNumber && currentTrack.ayahNumber === ayah.numberInSurah
                 const isSelected = selectedAyah?.number === ayah.number
                 const previousAyah = readerAyahs[index - 1]
                 return (
                   <span id={`quran-ayah-${ayah.number}`} className={`quran-verse-unit${isSelected ? ' is-selected' : ''}${isPlaying ? ' is-playing' : ''}`} key={ayah.number}>
-                    {pageMode && index > 0 && ayah.surah && previousAyah?.surah?.number !== ayah.surah.number && <span className="quran-page-surah-break">سورة {ayah.surah.name}</span>}
+                    {pageMode && index > 0 && ayah.surah && previousAyah?.surah?.number !== ayah.surah.number && <span className="quran-page-surah-break">{showTranslation ? ayah.surah.englishName : `سورة ${ayah.surah.name}`}</span>}
                     <span className="quran-mushaf-verse" role="button" tabIndex={0} onClick={() => selectAyah(ayah, ayahSurahNumber)} onKeyDown={event => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault()
                         selectAyah(ayah, ayahSurahNumber)
                       }
-                    }} aria-pressed={isSelected} aria-label={`${copy.tafsir}، ${ayahSurahName}، ${copy.verses} ${localeFormatter(ayah.numberInSurah)}`} title={copy.tafsir}>
-                      <span className="quran-arabic-text">{ayah.text}</span>
+                    }} aria-pressed={isSelected} aria-label={`${showTranslation ? translationAyah?.text ?? copy.loading : ayah.text} · ${copy.verses} ${localeFormatter(ayah.numberInSurah)}`} title={copy.tafsir}>
+                      {showTranslation ? <span className="quran-translation-text">{translationAyah?.text ?? (readerTranslationAyahs || (pageMode ? translatedPageError : translationError) ? copy.noResults : copy.loading)}</span> : <span className="quran-arabic-text">{ayah.text}</span>}
                       <span className="quran-ornamental-ayah" aria-hidden="true">۞ {localeFormatter(ayah.numberInSurah)}</span>
                     </span>
-                    {locale !== 'ar' && showTranslation && <span className="quran-translation-text" lang={locale} dir={localeInfo.direction}>{translationAyah?.text ?? (readerTranslationAyahs ? '' : copy.loading)}</span>}
                     {isSelected && <span className="quran-ayah-actions">
                       <button type="button" onClick={() => setTafsirOpen(true)}><BookOpen size={18} />{copy.tafsir}</button>
                       <button type="button" onClick={() => requestAudio(ayah.numberInSurah, ayahSurahNumber)}><Play size={14} />{copy.listen}</button>
                       <button type="button" onClick={() => void copyAyah(ayah, ayahSurahName)}><Copy size={14} />{copy.copy}</button>
-                      <button type="button" onClick={() => void copyAyah(ayah, ayahSurahName, true)}><Copy size={14} />نسخ دون تشكيل</button>
+                      {locale === 'ar' && <button type="button" onClick={() => void copyAyah(ayah, ayahSurahName, true)}><Copy size={14} />نسخ دون تشكيل</button>}
                       <button type="button" onClick={() => void shareAyah(ayah, ayahSurahName)}><Share2 size={14} />{copy.share}</button>
                       <button type="button" onClick={() => void markRead(ayah, ayahSurahNumber)}><Check size={14} />{copy.markRead}</button>
                     </span>}
@@ -711,8 +711,7 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
           <article className="quran-daily-card">
             <div className="quran-section-kicker"><span className="quran-kicker-icon"><Sparkles size={15} /></span>{copy.daily}</div>
             {dailyAyah ? <>
-              <p className="quran-daily-arabic" lang="ar" dir="rtl">{dailyAyah.text}</p>
-              {locale !== 'ar' && <p className="quran-daily-translation" lang={locale}>{dailyAyah.translation}</p>}
+              {showTranslation ? <p className="quran-daily-translation" lang={locale} dir={localeInfo.direction}>{dailyAyah.translation}</p> : <p className="quran-daily-arabic" lang="ar" dir="rtl">{dailyAyah.text}</p>}
               <div className="quran-daily-footer">
                 <span>{dailySurahName} · {localeFormatter(dailyAyah.numberInSurah)}</span>
                 <div className="quran-inline-actions">
@@ -733,7 +732,7 @@ export default function QuranExperience({ initialLocale, controlledLocale, initi
           </article>
         </section>
 
-        <QuranTopics onOpen={openReference} />
+        <QuranTopics onOpen={openReference} locale={locale} />
         <QuranSciences onOpen={openReference} />
           <QuranStudyLibrary onOpenReference={openReference} onPlayReference={(surah, ayah) => requestAudio(ayah, surah)} userId={user?.id} favorites={favoritesData?.items ?? []} onProgressChange={async (type, key, remove) => {
             if (!user) return false
