@@ -1,29 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import useSWR from 'swr'
-import { BookOpen, Check, ExternalLink, Play, RotateCcw, Sparkles } from 'lucide-react'
-import { quranContentCategories } from '@/lib/quran/content'
+import { BookOpen, Check, Play, RotateCcw, Sparkles } from 'lucide-react'
 import { tajweedLessons } from '@/lib/quran/tajweed-lessons'
 
-type PublishedContent = {
-  id: string
-  category: string
-  title: string
-  body: string
-  source: string
-  sourceUrl: string | null
-  surahNumber: number | null
-  ayahNumber: number | null
-}
-
-async function fetchPublishedContent(url: string) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('Unable to load published Quran content.')
-  return response.json() as Promise<{ items: PublishedContent[] }>
-}
-
-export default function QuranStudyLibrary({ language = 'ar', onOpenReference, onPlayReference, userId, favorites, onProgressChange }: { language?: 'ar' | 'en'; onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void; userId?: string; favorites: { itemType: string; itemKey: string }[]; onProgressChange: (type: string, key: string, remove: boolean) => Promise<boolean> }) {
+export default function QuranStudyLibrary({ onOpenReference, onPlayReference, userId, favorites, onProgressChange }: { onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void; userId?: string; favorites: { itemType: string; itemKey: string }[]; onProgressChange: (type: string, key: string, remove: boolean) => Promise<boolean> }) {
   const [activeLesson, setActiveLesson] = useState(0)
   const [levelFilter, setLevelFilter] = useState('الكل')
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
@@ -39,7 +20,6 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
     if (type === 'tajweed-completed') setGuestCompleted(update)
     else setGuestSaved(update)
   }
-  const { data: publishedContent } = useSWR(`/api/quran/content?language=${language}&limit=24`, fetchPublishedContent)
   const lesson = tajweedLessons[activeLesson]
   const question = lesson
 
@@ -138,32 +118,5 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
       </article>
     </section>
 
-    {publishedContent?.items.length ? <section className="mx-auto mt-5 grid max-w-7xl gap-4 rounded-3xl border border-border bg-card p-5 md:p-7" aria-labelledby="quran-library-title">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <div className="grid gap-1">
-          <h2 id="quran-library-title" className="text-xl font-bold">مكتبة القرآن الموثّقة</h2>
-          <p className="text-sm text-muted-foreground">مواد مراجعة منشورة مع إحالاتها إلى المصادر.</p>
-        </div>
-        <span className="text-xs text-muted-foreground">{publishedContent.items.length} مادة</span>
-      </header>
-      <div className="grid gap-3 md:grid-cols-2">
-        {publishedContent.items.map(item => (
-          <article key={item.id} className="grid content-start gap-3 rounded-2xl border border-border bg-background p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold">{item.title}</h3>
-              <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-                {quranContentCategories.find(category => category.id === item.category)?.label ?? item.category}
-              </span>
-            </div>
-            <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{item.body}</p>
-            {(item.surahNumber || item.ayahNumber) && <p className="text-xs text-muted-foreground">مرجع قرآني: {item.surahNumber ?? '—'}{item.ayahNumber ? `:${item.ayahNumber}` : ''}</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-              <span className="text-muted-foreground">المصدر: {item.source}</span>
-              {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">المصدر الأصلي <ExternalLink aria-hidden="true" /></a>}
-            </div>
-          </article>
-        ))}
-      </div>
-    </section> : null}
   </>
 }

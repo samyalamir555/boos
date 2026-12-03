@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { BookOpen, Bookmark, Search } from 'lucide-react'
+import { BookOpen, Search } from 'lucide-react'
 
 const topics = [
   { title: 'الإيمان والتوحيد', refs: [[112, 1], [2, 285], [21, 25]] },
@@ -24,7 +24,7 @@ const fetchSurahs = async (urls: string[]) => Promise.all(urls.map(async url => 
   return response.json() as Promise<Surah>
 }))
 
-export default function QuranTopics({ onOpen, onBookmark }: { onOpen: (surah: number, ayah: number) => void; onBookmark: (surah: number, ayah: number) => void }) {
+export default function QuranTopics({ onOpen }: { onOpen: (surah: number, ayah: number) => void }) {
   const [active, setActive] = useState(0)
   const [query, setQuery] = useState('')
   const topic = topics[active]
@@ -38,7 +38,7 @@ export default function QuranTopics({ onOpen, onBookmark }: { onOpen: (surah: nu
       const surah = data?.find(item => item.number === surahNumber)
       const ayah = surah?.ayahs.find(item => item.numberInSurah === ayahNumber)
       if (!surah || !ayah) return null
-      return <article key={`${surahNumber}:${ayahNumber}`} className="quran-reflection-entry"><p lang="ar" dir="rtl" className="quran-topic-verse">{ayah.text}</p><strong>{surah.name} · الآية {ayahNumber}</strong><div className="quran-inline-actions"><button type="button" onClick={() => onOpen(surahNumber, ayahNumber)}><BookOpen size={15} aria-hidden="true" />فتح الآية والتفسير</button><button type="button" onClick={() => onBookmark(surahNumber, ayahNumber)}><Bookmark size={15} aria-hidden="true" />حفظ في المفضلة</button></div></article>
+      return <article key={`${surahNumber}:${ayahNumber}`} className="quran-reflection-entry"><p lang="ar" dir="rtl" className="quran-topic-verse">{ayah.text}</p><strong>{surah.name} · الآية {ayahNumber}</strong><div className="quran-inline-actions"><button type="button" onClick={() => onOpen(surahNumber, ayahNumber)}><BookOpen size={15} aria-hidden="true" />فتح الآية والتفسير</button></div></article>
     })}</div>
   </section>
 }

@@ -21,6 +21,12 @@ export const quranTafsirs = [
 ] as const
 
 export const quranReciters = [
+  { identifier: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد (المرتل)', englishName: 'Abdul Basit Murattal' },
+  { identifier: 'ar.abdulsamad', name: 'عبد الباسط عبد الصمد', englishName: 'Abdul Basit Abdus Samad' },
+  { identifier: 'ar.minshawi', name: 'محمد صديق المنشاوي', englishName: 'Mohammed Siddiq Al-Minshawi' },
+  { identifier: 'ar.minshawimujawwad', name: 'محمد صديق المنشاوي (المجود)', englishName: 'Al-Minshawi Mujawwad' },
+  { identifier: 'ar.aymanswoaid', name: 'أيمن سويد', englishName: 'Ayman Sowaid' },
+  { identifier: 'ar.parhizgar', name: 'شهريار پرهیزگار', englishName: 'Shahriar Parhizgar' },
   { identifier: 'ar.alafasy', name: 'مشاري راشد العفاسي', englishName: 'Mishary Rashid Alafasy' },
   { identifier: 'ar.abdurrahmaansudais', name: 'عبد الرحمن السديس', englishName: 'Abdurrahmaan As-Sudais' },
   { identifier: 'ar.abdullahbasfar', name: 'عبد الله بصفر', englishName: 'Abdullah Basfar' },

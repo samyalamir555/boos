@@ -12,6 +12,8 @@ export type QuranTrack = {
   reciterName: string
 }
 
+const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+
 type RepeatMode = 'off' | 'all' | 'one'
 
 type QuranPlayerValue = {
@@ -41,6 +43,9 @@ export function QuranPlayerProvider({ children }: { children: React.ReactNode })
   const [index, setIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [playbackRate, setPlaybackRate] = useState(1)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [audioError, setAudioError] = useState(false)
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off')
   const { data: sessionData } = useSession()
   const currentTrack = tracks[index] ?? null
@@ -56,6 +61,9 @@ export function QuranPlayerProvider({ children }: { children: React.ReactNode })
     if (!nextTracks.length) return
     shouldAutoplay.current = true
     lastTime.current = 0
+    setCurrentTime(0)
+    setDuration(0)
+    setAudioError(false)
     setTracks(nextTracks)
     setIndex(Math.min(Math.max(startAt, 0), nextTracks.length - 1))
     setIsPlaying(true)
@@ -101,7 +109,9 @@ export function QuranPlayerProvider({ children }: { children: React.ReactNode })
 
   const handleTimeUpdate = () => {
     const audio = audioRef.current
-    if (!audio || !sessionData?.user) return
+    if (!audio) return
+    setCurrentTime(audio.currentTime)
+    if (!sessionData?.user) return
     const now = audio.currentTime
     const elapsed = now - lastTime.current
     lastTime.current = now
@@ -148,15 +158,24 @@ export function QuranPlayerProvider({ children }: { children: React.ReactNode })
           <button className="quran-player-toggle" type="button" aria-label="الآية السابقة" onClick={previousTrack}><SkipBack size={16} /></button>
           <audio
             ref={audioRef}
-            controls
-            preload="none"
+            preload="metadata"
             src={currentTrack.url}
-            aria-label={`Recitation of ${currentTrack.surahName}, ayah ${currentTrack.ayahNumber}`}
-            onPlay={() => setIsPlaying(true)}
+            onPlay={() => { setAudioError(false); setIsPlaying(true) }}
             onPause={() => setIsPlaying(false)}
+            onLoadedMetadata={event => { setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0); setCurrentTime(0) }}
+            onError={() => { setAudioError(true); setIsPlaying(false) }}
             onTimeUpdate={handleTimeUpdate}
             onEnded={handleEnded}
           />
+          <div className="quran-player-progress">
+            <label htmlFor="quran-audio-progress">{audioError ? 'تعذر تشغيل التلاوة، جرّب قارئًا آخر.' : 'موضع التلاوة'}</label>
+            <input id="quran-audio-progress" type="range" min={0} max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!duration} onChange={event => {
+              const time = Number(event.target.value)
+              if (audioRef.current) audioRef.current.currentTime = time
+              setCurrentTime(time)
+            }} style={{ '--audio-progress': `${duration ? currentTime / duration * 100 : 0}%` } as React.CSSProperties} />
+            <div className="quran-player-times" dir="ltr"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div>
+          </div>
           <label className="quran-player-speed">
             <span className="sr-only">Playback speed</span>
             <select value={playbackRate} onChange={event => {

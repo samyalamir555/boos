@@ -14,7 +14,8 @@ export async function GET() {
       .where(eq(quranReciters.isActive, true))
       .orderBy(asc(quranReciters.sortOrder))
 
-    return NextResponse.json(reciters.length ? reciters : fallbackReciters, {
+    const available = fallbackReciters.map(fallback => reciters.find(reciter => reciter.identifier === fallback.identifier) ?? fallback)
+    return NextResponse.json(available, {
       headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
     })
   } catch {
