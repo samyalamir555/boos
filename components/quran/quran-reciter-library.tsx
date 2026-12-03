@@ -5,14 +5,17 @@ import { Check, Headphones, Play, Search } from 'lucide-react'
 
 type Reciter = { identifier: string; name: string; englishName: string }
 
-export default function QuranReciterLibrary({ reciters, selected, onSelect, onPlay, onSave }: {
+export default function QuranReciterLibrary({ reciters, surahs, currentSurah, selected, onSelect, onPlay, onSave }: {
   reciters: readonly Reciter[]
+  surahs: readonly { number: number; name: string }[]
+  currentSurah: number
   selected: string
   onSelect: (identifier: string) => void
-  onPlay: () => void
+  onPlay: (surahNumber: number) => void
   onSave: () => void
 }) {
   const [query, setQuery] = useState('')
+  const [selectedSurah, setSelectedSurah] = useState<number | null>(null)
   const normalize = (value: string) => value.normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640\u06D6-\u06ED]/g, '').replace(/[أإآٱ]/g, 'ا').toLowerCase().trim()
   const matches = reciters.filter(reciter => normalize(`${reciter.name} ${reciter.englishName}`).includes(normalize(query)))
 
@@ -26,6 +29,9 @@ export default function QuranReciterLibrary({ reciters, selected, onSelect, onPl
       {matches.map(reciter => <button type="button" key={reciter.identifier} aria-pressed={selected === reciter.identifier} onClick={() => onSelect(reciter.identifier)}><span>{reciter.name}</span>{selected === reciter.identifier && <Check size={16} aria-hidden="true" />}</button>)}
       {!matches.length && <p className="quran-muted-copy">لا يوجد قارئ بهذا الاسم.</p>}
     </div>
-    <div className="quran-inline-actions"><button type="button" onClick={onPlay}><Play size={15} />تشغيل السورة الحالية</button><button type="button" onClick={onSave}><Check size={15} />حفظ القارئ في إعداداتي</button></div>
+    <div className="quran-reader-toolbar">
+      <label><span>السورة للاستماع</span><select value={selectedSurah ?? currentSurah} onChange={event => setSelectedSurah(Number(event.target.value))}>{surahs.length ? surahs.map(surah => <option key={surah.number} value={surah.number}>{surah.name}</option>) : <option value={currentSurah}>السورة الحالية</option>}</select></label>
+    </div>
+    <div className="quran-inline-actions"><button type="button" onClick={() => onPlay(selectedSurah ?? currentSurah)}><Play size={15} />تشغيل السورة المختارة</button><button type="button" onClick={onSave}><Check size={15} />حفظ القارئ في إعداداتي</button></div>
   </section>
 }

@@ -80,9 +80,14 @@ export function QuranPlayerProvider({ children }: { children: React.ReactNode })
       lastTime.current = 0
       setIndex(value => value + 1)
     } else if (repeatMode === 'all' && tracks.length) {
-      shouldAutoplay.current = true
       lastTime.current = 0
-      setIndex(0)
+      if (index === 0 && audioRef.current) {
+        audioRef.current.currentTime = 0
+        void audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
+      } else {
+        shouldAutoplay.current = true
+        setIndex(0)
+      }
     } else {
       setIsPlaying(false)
     }
