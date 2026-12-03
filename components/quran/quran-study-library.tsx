@@ -25,6 +25,7 @@ async function fetchPublishedContent(url: string) {
 
 export default function QuranStudyLibrary({ language = 'ar', onOpenReference, onPlayReference, userId, favorites, onProgressChange }: { language?: 'ar' | 'en'; onOpenReference: (surah: number, ayah: number) => void; onPlayReference: (surah: number, ayah: number) => void; userId?: string; favorites: { itemType: string; itemKey: string }[]; onProgressChange: (type: string, key: string, remove: boolean) => Promise<boolean> }) {
   const [activeLesson, setActiveLesson] = useState(0)
+  const [levelFilter, setLevelFilter] = useState('الكل')
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
   const [guestCompleted, setGuestCompleted] = useState<string[]>([])
   const [guestSaved, setGuestSaved] = useState<string[]>([])
@@ -52,7 +53,7 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
     setSelectedAnswer(null)
   }
 
-  const nextLesson = () => chooseLesson((activeLesson + 1) % tajweedLessons.length)
+  const nextLesson = () => { setLevelFilter('الكل'); chooseLesson(activeLesson + 1) }
 
   return <>
     <section className="quran-study-grid" aria-label="تعلم التجويد وفضائل القرآن">
@@ -61,9 +62,14 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
           <span className="quran-heading-icon"><BookOpen aria-hidden="true" /></span>
           <div><h2>تعلم التجويد</h2><p>دروس متدرجة ومراجعة تفاعلية مختصرة</p></div>
         </div>
-        <p className="quran-source-note">التقدم: {completed.length} من {tajweedLessons.length} دروس{userId ? ' · محفوظ في حسابك' : ' · مؤقت خلال الزيارة'}</p>
+        <p className="quran-source-note">التقدم: {tajweedLessons.filter(item => completed.includes(item.title)).length} من {tajweedLessons.length} درسًا{userId ? ' · محفوظ في حسابك' : ' · مؤقت خلال الزيارة'}</p>
+        <div className="quran-progress-track" role="progressbar" aria-label="التقدم في دروس التجويد" aria-valuemin={0} aria-valuemax={tajweedLessons.length} aria-valuenow={tajweedLessons.filter(item => completed.includes(item.title)).length}><span style={{ width: `${tajweedLessons.filter(item => completed.includes(item.title)).length / tajweedLessons.length * 100}%` }} /></div>
+        <div className="quran-inline-actions">
+          <button type="button" onClick={() => { const next = tajweedLessons.findIndex(item => !completed.includes(item.title)); if (next !== -1) { setLevelFilter('الكل'); chooseLesson(next) } }} disabled={tajweedLessons.every(item => completed.includes(item.title))}>متابعة أول درس غير مكتمل</button>
+        </div>
+        <label className="quran-collection-filter"><span>تصفية الدروس حسب المستوى</span><select value={levelFilter} onChange={event => setLevelFilter(event.target.value)}><option value="الكل">جميع المستويات</option><option value="المبتدئ">المبتدئ</option><option value="المتوسط">المتوسط</option><option value="المتقدم">المتقدم</option></select></label>
         <div className="quran-lesson-tabs" role="group" aria-label="دروس التجويد">
-          {tajweedLessons.map((item, index) => (
+          {tajweedLessons.map((item, index) => (levelFilter === 'الكل' || levelFilter === item.level) && (
             <button key={item.title} type="button" aria-pressed={activeLesson === index} onClick={() => chooseLesson(index)}>
               <span>{item.title}</span><small>{item.level}{saved.includes(item.title) ? ' · محفوظ' : ''}{completed.includes(item.title) ? ' · مكتمل' : ''}</small>
             </button>
@@ -98,8 +104,8 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
           {selectedAnswer !== null && <p className={selectedAnswer === question.answer ? 'quran-quiz-feedback is-correct' : 'quran-quiz-feedback is-incorrect'} role="status">
             {selectedAnswer === question.answer ? 'إجابة صحيحة' : selectedAnswer === -1 ? `الإجابة: ${question.options[question.answer]}` : `الإجابة الصحيحة: ${question.options[question.answer]}`}
           </p>}
-          <button className="quran-text-button" type="button" disabled={activeLesson === 0} onClick={() => chooseLesson(activeLesson - 1)}>الدرس السابق</button>
-          <button className="quran-text-button" type="button" onClick={selectedAnswer === null ? () => setSelectedAnswer(-1) : nextLesson}>
+          <button className="quran-text-button" type="button" disabled={activeLesson === 0} onClick={() => { setLevelFilter('الكل'); chooseLesson(activeLesson - 1) }}>الدرس السابق</button>
+          <button className="quran-text-button" type="button" disabled={selectedAnswer !== null && activeLesson === tajweedLessons.length - 1} onClick={selectedAnswer === null ? () => setSelectedAnswer(-1) : nextLesson}>
             {selectedAnswer === null ? <><Check aria-hidden="true" />إظهار الإجابة</> : <><RotateCcw aria-hidden="true" />الدرس التالي</>}
           </button>
         </div>
@@ -124,7 +130,10 @@ export default function QuranStudyLibrary({ language = 'ar', onOpenReference, on
         </blockquote>
         <blockquote><p>«مثل الذي يقرأ القرآن كالأترجة طعمها طيب وريحها طيب»</p><cite><a href="https://sunnah.com/bukhari:5020" target="_blank" rel="noopener noreferrer">صحيح البخاري، ٥٠٢٠ · صحيح</a></cite></blockquote>
         <blockquote><p>«سورة من القرآن ثلاثون آية تشفع لصاحبها حتى يغفر له: تبارك الذي بيده الملك»</p><cite><a href="https://sunnah.com/abudawud:1400" target="_blank" rel="noopener noreferrer">سنن أبي داود، ١٤٠٠ · حسّنه عدد من أهل العلم</a></cite></blockquote>
+        <blockquote><p>«من قرأ بالآيتين من آخر سورة البقرة في ليلة كفتاه»</p><cite><a href="https://sunnah.com/bukhari:5009" target="_blank" rel="noopener noreferrer">صحيح البخاري، ٥٠٠٩ · صحيح</a></cite></blockquote>
+        <blockquote><p>«تعاهدوا هذا القرآن، فوالذي نفس محمد بيده لهو أشد تفلتًا من الإبل في عُقُلِها»</p><cite><a href="https://sunnah.com/muslim:791" target="_blank" rel="noopener noreferrer">صحيح مسلم، ٧٩١ · صحيح</a></cite></blockquote>
         <p>من آداب التلاوة الإخلاص والإنصات والتدبر والعمل بما يتعلمه القارئ، مع تعاهد المحفوظ ومراجعة أهل العلم فيما يشكل.</p>
+        <div className="quran-inline-actions"><button type="button" onClick={() => onOpenReference(38, 29)}><BookOpen size={15} aria-hidden="true" />آية في تدبر القرآن: ص ٢٩</button><button type="button" onClick={() => onOpenReference(47, 24)}><BookOpen size={15} aria-hidden="true" />آية في التدبر: محمد ٢٤</button></div>
         <p className="quran-source-note">قد تختلف أرقام الأحاديث باختلاف الطبعات؛ الروابط تحيل إلى مصدر التخريج.</p>
       </article>
     </section>
